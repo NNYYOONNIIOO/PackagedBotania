@@ -1,5 +1,6 @@
 package nyonio.packagedbotania.tile;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.EnumSet;
 
 import javax.annotation.Nonnull;
@@ -30,6 +31,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Optional;
 import nyonio.packagedbotania.integration.botaniaapplie.BotaniaApplieManaIntegration;
+import thelm.packagedauto.integration.appeng.networking.GridBlockTileBase;
 import thelm.packagedauto.tile.TileBase;
 
 @Optional.InterfaceList({
@@ -40,6 +42,7 @@ import thelm.packagedauto.tile.TileBase;
 public abstract class TileAE2Base extends TileBase implements IGridHost, IGridProxyable, IActionHost {
 
     protected AENetworkProxy gridProxy;
+    protected IGridNode compatibilityNode;
     protected IActionSource actionSource;
     protected boolean proxyValidated = false;
     protected boolean proxyReady = false;
@@ -52,11 +55,15 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         if(proxyReady) return;
 
         if(!proxyValidated) {
-            getProxy().validate();
+            validateProxyIfSupported();
             proxyValidated = true;
         }
         if(proxyValidated && !proxyReady) {
-            getProxy().onReady();
+            if(Loader.isModLoaded("ae2")) {
+                getNetworkNode().updateState();
+            } else {
+                getProxy().onReady();
+            }
             proxyReady = true;
             world.notifyNeighborsOfStateChange(pos, getBlockType(), true);
         }
@@ -68,7 +75,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
             return stack;
         }
         try {
-            IGridNode node = gridProxy.getNode();
+            IGridNode node = getNetworkNode();
             IGrid grid = node.getGrid();
             IItemStorageChannel storageChannel = AEApi.instance().storage().getStorageChannel(IItemStorageChannel.class);
             IStorageGrid storageGrid = grid.getCache(IStorageGrid.class);
@@ -103,32 +110,54 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     }
 
     @Optional.Method(modid = "appliedenergistics2")
+    protected void validateProxyIfSupported() {
+        if(Loader.isModLoaded("ae2")) {
+            return;
+        }
+
+        AENetworkProxy proxy = getProxy();
+        try {
+            proxy.getClass().getMethod("validate").invoke(proxy);
+        } catch(NoSuchMethodException ignored) {
+            // Some legacy proxies only need their onReady() callback.
+        } catch(IllegalAccessException | InvocationTargetException e) {
+            throw new IllegalStateException("Failed to validate the AE2 network proxy", e);
+        }
+    }
+
+    @Optional.Method(modid = "appliedenergistics2")
+    protected IGridNode getNetworkNode() {
+        if(Loader.isModLoaded("ae2")) {
+            if(compatibilityNode == null) {
+                // AppliedCompatibility connects this grid block to TileBase's managed node.
+                compatibilityNode = AEApi.instance().grid().createGridNode(new GridBlockTileBase<>(this));
+                actionSource = new MachineSource(this);
+            }
+            return compatibilityNode;
+        }
+        return getProxy().getNode();
+    }
+
+    @Optional.Method(modid = "appliedenergistics2")
     protected boolean isNetworkConnected() {
-        if(gridProxy == null || gridProxy.getNode() == null) {
+        IGridNode node = getNetworkNode();
+        if(node == null) {
             return false;
         }
-        IGridNode node = gridProxy.getNode();
         return node.isActive() && node.getGrid() != null;
     }
 
     @Optional.Method(modid = "appliedenergistics2")
     protected int extractEnergyFromNetwork(int maxExtract, boolean simulate) {
-        if(!isNetworkConnected()) {
+        if(maxExtract <= 0 || !isNetworkConnected()) {
             return 0;
         }
         try {
-            IGridNode node = gridProxy.getNode();
+            IGridNode node = getNetworkNode();
             IGrid grid = node.getGrid();
             IEnergyGrid energyGrid = grid.getCache(IEnergyGrid.class);
-            
-            double available = energyGrid.getStoredPower();
-            double toExtract = Math.min(available, maxExtract);
-            
-            if(simulate) {
-                return (int) toExtract;
-            }
-            
-            double extracted = energyGrid.extractAEPower(toExtract, Actionable.MODULATE, appeng.api.config.PowerMultiplier.ONE);
+            Actionable mode = simulate ? Actionable.SIMULATE : Actionable.MODULATE;
+            double extracted = energyGrid.extractAEPower(maxExtract, mode, appeng.api.config.PowerMultiplier.ONE);
             return (int) extracted;
         } catch(Exception e) {
             return 0;
@@ -140,7 +169,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
             return 0;
         }
         try {
-            IGrid grid = gridProxy.getNode().getGrid();
+            IGrid grid = getNetworkNode().getGrid();
             return BotaniaApplieManaIntegration.extractMana(grid, actionSource, maxExtract, simulate);
         } catch(Throwable ignored) {
             return 0;
@@ -167,7 +196,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         super.validate();
         proxyValidated = false;
         proxyReady = false;
-        this.getProxy().validate();
+        validateProxyIfSupported();
         proxyValidated = true;
     }
 
@@ -197,7 +226,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Optional.Method(modid = "appliedenergistics2")
     @Override
     public IGridNode getGridNode(@Nonnull AEPartLocation dir) {
-        return getProxy().getNode();
+        return getNetworkNode();
     }
 
     @Nonnull
@@ -223,7 +252,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Optional.Method(modid = "appliedenergistics2")
     @Override
     public IGridNode getActionableNode() {
-        return getProxy().getNode();
+        return getNetworkNode();
     }
 
     @Optional.Method(modid = "appliedenergistics2")
@@ -236,13 +265,17 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         super.readFromNBT(nbt);
         proxyValidated = false;
         proxyReady = false;
-        getProxy().readFromNBT(nbt);
+        if(!Loader.isModLoaded("ae2")) {
+            getProxy().readFromNBT(nbt);
+        }
     }
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
         super.writeToNBT(nbt);
-        getProxy().writeToNBT(nbt);
+        if(!Loader.isModLoaded("ae2")) {
+            getProxy().writeToNBT(nbt);
+        }
         return nbt;
     }
 }

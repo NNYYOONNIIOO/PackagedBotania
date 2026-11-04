@@ -20,7 +20,7 @@ public class PackagedBotania
 {
     public static final String MODID = "packaged_botania";
     public static final String NAME = "PackagedBotania";
-    public static final String VERSION = "1.7";
+    public static final String VERSION = "1.8";
     public static final String DEPENDENCIES = "required-after:botania;required-after:packagedauto;after:botania_tweaks;after:mythicbotany;after:botania_applie";
 
     public static Logger logger;
