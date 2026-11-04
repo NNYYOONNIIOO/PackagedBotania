@@ -55,8 +55,12 @@ dependencies {
     implementation fg.deobf("curse.maven:botania-tweaks-295114:3092102")
     // Optional integration: Botania Applie is not required at runtime.
     compileOnly fg.deobf("curse.maven:botania-applie-1540084:8819048")
+    // Optional integration with Applied Botanics on AE2 Supergiant.
+    compileOnly fg.deobf("curse.maven:applied-botanics-supergiant-1773712:9372889")
     // Optional integration with the linked MythicBotany 1.12.2 workspace.
     compileOnly fg.deobf(files('../../2026-08-22/new-chat/build/libs/mythicbotany_legacy-1.0.3.jar'))
+
+    testImplementation 'junit:junit:4.13.2'
 }
 
 jar {

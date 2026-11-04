@@ -30,6 +30,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Optional;
+import nyonio.packagedbotania.integration.appliedbotanics.AppliedBotanicsManaIntegration;
 import nyonio.packagedbotania.integration.botaniaapplie.BotaniaApplieManaIntegration;
 import thelm.packagedauto.integration.appeng.networking.GridBlockTileBase;
 import thelm.packagedauto.tile.TileBase;
@@ -165,10 +166,15 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     }
 
     protected int extractManaFromNetwork(int maxExtract, boolean simulate) {
-        if(maxExtract <= 0 || !isNetworkConnected() || !Loader.isModLoaded("botania_applie")) {
+        boolean supergiant = Loader.isModLoaded("ae2");
+        if(maxExtract <= 0 || !(supergiant ? Loader.isModLoaded("appbot") : Loader.isModLoaded("botania_applie"))
+                || !isNetworkConnected()) {
             return 0;
         }
         try {
+            if(supergiant) {
+                return AppliedBotanicsManaIntegration.extractMana(this, actionSource, maxExtract, simulate);
+            }
             IGrid grid = getNetworkNode().getGrid();
             return BotaniaApplieManaIntegration.extractMana(grid, actionSource, maxExtract, simulate);
         } catch(Throwable ignored) {

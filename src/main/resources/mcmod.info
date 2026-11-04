@@ -11,6 +11,6 @@
   "credits": "Thanks to Vazkii for Botania and to TheLMiffy1111 for PackagedAuto",
   "logoFile": "",
   "screenshots": [],
-  "dependencies": ["required-after:botania;required-after:packagedauto;after:appliedenergistics2;after:botania_applie"]
+  "dependencies": ["required-after:botania;required-after:packagedauto;after:appliedenergistics2;after:botania_applie;after:appbot"]
 }
 ]
