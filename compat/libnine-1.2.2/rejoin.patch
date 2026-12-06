@@ -1,0 +1,59 @@
+diff --git a/src/main/java/io/github/phantamanta44/libnine/client/L9ClientProxy.java b/src/main/java/io/github/phantamanta44/libnine/client/L9ClientProxy.java
+--- a/src/main/java/io/github/phantamanta44/libnine/client/L9ClientProxy.java
++++ b/src/main/java/io/github/phantamanta44/libnine/client/L9ClientProxy.java
+@@ -61,7 +61,7 @@
+     public World getDimensionWorld(int dim) {
+         if (FMLCommonHandler.instance().getEffectiveSide().isClient()) {
+             World world = Minecraft.getMinecraft().world;
+-            return world.provider.getDimension() == dim ? world : null;
++            return world != null && world.provider.getDimension() == dim ? world : null;
+         } else {
+             return super.getDimensionWorld(dim);
+         }
+diff --git a/src/main/java/io/github/phantamanta44/libnine/network/PacketServerSyncTileEntity.java b/src/main/java/io/github/phantamanta44/libnine/network/PacketServerSyncTileEntity.java
+--- a/src/main/java/io/github/phantamanta44/libnine/network/PacketServerSyncTileEntity.java
++++ b/src/main/java/io/github/phantamanta44/libnine/network/PacketServerSyncTileEntity.java
+@@ -4,6 +4,7 @@
+ import io.github.phantamanta44.libnine.tile.L9TileEntity;
+ import io.github.phantamanta44.libnine.util.data.ByteUtils;
+ import io.netty.buffer.ByteBuf;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.network.NetHandlerPlayClient;
+ import net.minecraft.tileentity.TileEntity;
+ import net.minecraft.util.math.BlockPos;
+@@ -58,16 +59,24 @@
+         @Nullable
+         @Override
+         public IMessage onMessage(PacketServerSyncTileEntity message, MessageContext ctx) {
+-            World world = LibNine.PROXY.getDimensionWorld(message.dimension);
+-            if (world != null) {
+-                Minecraft.getMinecraft().addScheduledTask(() -> {
+-                    TileEntity tile = world.getTileEntity(message.pos);
+-                    if (tile instanceof L9TileEntity) {
+-                        ((L9TileEntity)tile).onTileSyncPacket(ByteUtils.reader(message.data));
+-                    } else {
+-                        LibNine.LOGGER.warn("No tile exists for sync packet at pos {}", message.pos);
+-                    }
+-                });
+-            }
++            Minecraft client = Minecraft.getMinecraft();
++            NetHandlerPlayClient connection = ctx.getClientHandler();
++            client.addScheduledTask(() -> {
++                // A local connection can deliver this before JoinGame's queued task runs.
++                // Also discard updates queued by a connection that has since been replaced.
++                if (client.getConnection() != connection) {
++                    return;
++                }
++                World world = LibNine.PROXY.getDimensionWorld(message.dimension);
++                if (world == null || !world.isBlockLoaded(message.pos)) {
++                    return;
++                }
++                TileEntity tile = world.getTileEntity(message.pos);
++                if (tile instanceof L9TileEntity) {
++                    ((L9TileEntity)tile).onTileSyncPacket(ByteUtils.reader(message.data));
++                } else {
++                    LibNine.LOGGER.warn("No tile exists for sync packet at pos {}", message.pos);
++                }
++            });
+             return null;
+         }
