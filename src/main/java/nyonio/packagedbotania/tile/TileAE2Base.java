@@ -37,6 +37,7 @@ import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Optional;
 import nyonio.packagedbotania.integration.appliedbotanics.AppliedBotanicsManaIntegration;
+import nyonio.packagedbotania.integration.appliedcompatibility.AppliedCompatibilityNodes;
 import nyonio.packagedbotania.integration.botaniaapplie.BotaniaApplieManaIntegration;
 import thelm.packagedauto.integration.appeng.networking.GridBlockTileBase;
 import thelm.packagedauto.tile.TileBase;
@@ -51,12 +52,14 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     private static final String LEGACY_NODE_TAG = "proxy";
     private static final String MANAGED_NODE_TAG = "Node";
     private static final String PENDING_OUTPUTS_TAG = "PendingOutputs";
+    private static final int MANAGED_NODE_RETRY_TICKS = 20;
 
     protected AENetworkProxy gridProxy;
     protected IGridNode compatibilityNode;
     protected IActionSource actionSource;
     protected boolean proxyValidated = false;
     protected boolean proxyReady = false;
+    private int managedNodeRetryDelay;
     private NBTTagCompound savedNodeData;
     private final List<ItemStack> pendingOutputs = new ArrayList<>();
 
@@ -71,15 +74,42 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
             validateProxyIfSupported();
             proxyValidated = true;
         }
-        if(proxyValidated && !proxyReady) {
-            if(Loader.isModLoaded("ae2")) {
-                getNetworkNode().updateState();
-            } else {
-                onReady();
+        if(Loader.isModLoaded("ae2")) {
+            if(!ensureManagedNodeReady()) {
+                return;
             }
-            proxyReady = true;
-            world.notifyNeighborsOfStateChange(pos, getBlockType(), true);
+        } else {
+            onReady();
         }
+        proxyReady = true;
+        world.notifyNeighborsOfStateChange(pos, getBlockType(), true);
+    }
+
+    @Optional.Method(modid = "appliedenergistics2")
+    private boolean ensureManagedNodeReady() {
+        IGridNode node = getNetworkNode();
+        Boolean ready = AppliedCompatibilityNodes.isReady(this);
+        if(ready == null) {
+            // Older bridges do not expose the readiness check; keep their original lifecycle.
+            node.updateState();
+            return true;
+        }
+        if(ready) {
+            return true;
+        }
+        if(managedNodeRetryDelay > 0 && --managedNodeRetryDelay > 0) {
+            return false;
+        }
+        if(savedNodeData != null) {
+            NBTTagCompound nodeTag = new NBTTagCompound();
+            nodeTag.setTag(MANAGED_NODE_TAG, savedNodeData.copy());
+            node.loadFromNBT(MANAGED_NODE_TAG, nodeTag);
+        }
+        // AppliedCompatibility queues creation. Chunk unload can discard that callback.
+        // Wait for the native node, not for power or a channel, and retry at a bounded rate.
+        node.updateState();
+        managedNodeRetryDelay = MANAGED_NODE_RETRY_TICKS;
+        return false;
     }
 
     @Optional.Method(modid = "appliedenergistics2")
@@ -271,8 +301,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Override
     public void validate() {
         super.validate();
-        proxyValidated = false;
-        proxyReady = false;
+        resetProxyInitialization();
         validateProxyIfSupported();
         proxyValidated = true;
     }
@@ -281,8 +310,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Override
     public void invalidate() {
         super.invalidate();
-        proxyValidated = false;
-        proxyReady = false;
+        resetProxyInitialization();
         if(this.gridProxy != null) {
             this.gridProxy.invalidate();
         }
@@ -304,8 +332,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
             rememberNodeData(nodeTag.getCompoundTag(getNodeTagName()));
         }
         super.onChunkUnload();
-        proxyValidated = false;
-        proxyReady = false;
+        resetProxyInitialization();
         if(this.gridProxy != null) {
             this.gridProxy.onChunkUnload();
         }
@@ -352,8 +379,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
-        proxyValidated = false;
-        proxyReady = false;
+        resetProxyInitialization();
         savedNodeData = null;
         rememberNodeData(nbt.getCompoundTag(getNodeTagName()));
         pendingOutputs.clear();
@@ -369,7 +395,11 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
         super.writeToNBT(nbt);
-        if(!Loader.isModLoaded("ae2") && gridProxy != null) {
+        if(Loader.isModLoaded("ae2")) {
+            if(compatibilityNode != null && nbt.getCompoundTag(MANAGED_NODE_TAG).hasNoTags()) {
+                compatibilityNode.saveToNBT(MANAGED_NODE_TAG, nbt);
+            }
+        } else if(gridProxy != null) {
             gridProxy.writeToNBT(nbt);
         }
         String nodeTagName = getNodeTagName();
@@ -391,8 +421,14 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     }
 
     private static String getNodeTagName() {
-        // AppliedCompatibility's TileBase owns and persists the Supergiant managed node.
+        // Use the same managed node tag as AppliedCompatibility's TileBase.
         return Loader.isModLoaded("ae2") ? MANAGED_NODE_TAG : LEGACY_NODE_TAG;
+    }
+
+    private void resetProxyInitialization() {
+        proxyValidated = false;
+        proxyReady = false;
+        managedNodeRetryDelay = 0;
     }
 
     private void rememberNodeData(NBTTagCompound data) {

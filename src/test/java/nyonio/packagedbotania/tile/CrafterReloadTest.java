@@ -13,10 +13,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
+import ae2.api.networking.IManagedGridNode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.me.helpers.AENetworkProxy;
+import github.formlessdragon.appcompat.bridge.packagedauto.PackagedAutoNodeAccess;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
@@ -76,6 +78,7 @@ public class CrafterReloadTest {
         botania.modId = "botania";
         activeContainer.set(controller, new DummyModContainer(botania));
         TileEntity.register("packaged_botania_test:network", NetworkTestTile.class);
+        TileEntity.register("packaged_botania_test:managed_network", ManagedNetworkTestTile.class);
         TileEntity.register("packaged_botania_test:rune_altar", RuneAltar.class);
         TileEntity.register("packaged_botania_test:alfheim_portal", AlfheimPortal.class);
         RecipeTypeRegistry.registerRecipeType(RecipeTypeRuneAltar.INSTANCE);
@@ -122,22 +125,61 @@ public class CrafterReloadTest {
 
     @Test
     public void preservesSupergiantNodeDataBeforeTheManagedNodeStarts() throws Exception {
-        ModMetadata ae2 = new ModMetadata();
-        ae2.modId = "ae2";
-        namedMods.set(Loader.instance(), Collections.singletonMap(ae2.modId, new DummyModContainer(ae2)));
+        useSupergiant();
         try {
-            NetworkTestTile original = attach(new NetworkTestTile());
-            NBTTagCompound saved = save(original);
             NBTTagCompound managedNode = new NBTTagCompound();
             managedNode.setTag("appcompat_packagedauto", nodeData());
-            saved.setTag("Node", managedNode);
+            ManagedNetworkTestTile original = attach(new ManagedNetworkTestTile());
+            original.managedState = managedNode;
+            original.managedReady = true;
+            NBTTagCompound saved = save(original);
+            assertEquals(managedNode, saved.getCompoundTag("Node"));
 
-            NBTTagCompound resaved = save(reload(NetworkTestTile.class, saved));
+            NBTTagCompound resaved = save(reload(ManagedNetworkTestTile.class, saved));
             assertEquals(managedNode, resaved.getCompoundTag("Node"));
             assertFalse(resaved.hasKey("proxy"));
+
+            ManagedNetworkTestTile loaded = reload(ManagedNetworkTestTile.class, resaved);
+            loaded.ensureProxyReady();
+            assertEquals(managedNode, loaded.stateWhenRequested);
+            assertFalse(loaded.proxyReady);
         } finally {
             namedMods.set(Loader.instance(), Collections.emptyMap());
         }
+    }
+
+    @Test
+    public void retriesADroppedSupergiantInitializationAndStopsWhenTheNodeExists() throws Exception {
+        useSupergiant();
+        try {
+            ManagedNetworkTestTile tile = attach(new ManagedNetworkTestTile());
+            tile.ensureProxyReady();
+            assertEquals(1, tile.initializationRequests);
+            assertFalse(tile.proxyReady);
+
+            for(int i = 0; i < 19; i++) {
+                tile.ensureProxyReady();
+            }
+            assertEquals(1, tile.initializationRequests);
+            tile.ensureProxyReady();
+            assertEquals(2, tile.initializationRequests);
+
+            tile.managedReady = true; // The node exists even though the grid is not powered.
+            tile.ensureProxyReady();
+            assertTrue(tile.proxyReady);
+            for(int i = 0; i < 20; i++) {
+                tile.ensureProxyReady();
+            }
+            assertEquals(2, tile.initializationRequests);
+        } finally {
+            namedMods.set(Loader.instance(), Collections.emptyMap());
+        }
+    }
+
+    private static void useSupergiant() throws IllegalAccessException {
+        ModMetadata ae2 = new ModMetadata();
+        ae2.modId = "ae2";
+        namedMods.set(Loader.instance(), Collections.singletonMap(ae2.modId, new DummyModContainer(ae2)));
     }
 
     @Test
@@ -295,6 +337,44 @@ public class CrafterReloadTest {
 
         @Override
         protected ItemStack ejectItemToNetwork(ItemStack stack) { return stack; }
+    }
+
+    public static class ManagedNetworkTestTile extends NetworkTestTile implements PackagedAutoNodeAccess {
+        private boolean managedReady;
+        private int initializationRequests;
+        private NBTTagCompound managedState = new NBTTagCompound();
+        private NBTTagCompound stateWhenRequested;
+        private final IManagedGridNode managedNode = new IManagedGridNode() {
+            @Override public ae2.api.networking.IGrid getGrid() { return null; }
+            @Override public boolean isReady() { return managedReady; }
+        };
+
+        public ManagedNetworkTestTile() {
+            compatibilityNode = (IGridNode)Proxy.newProxyInstance(IGridNode.class.getClassLoader(),
+                    new Class<?>[] {IGridNode.class}, (proxy, method, args) -> {
+                        switch(method.getName()) {
+                        case "saveToNBT":
+                            if(managedReady) {
+                                ((NBTTagCompound)args[1]).setTag((String)args[0], managedState.copy());
+                            }
+                            return null;
+                        case "loadFromNBT":
+                            assertFalse(managedReady);
+                            managedState = ((NBTTagCompound)args[1]).getCompoundTag((String)args[0]);
+                            return null;
+                        case "updateState":
+                            stateWhenRequested = managedState.copy();
+                            initializationRequests++;
+                            return null;
+                        case "isActive":
+                            return false;
+                        default:
+                            throw new AssertionError(method);
+                        }
+                    });
+        }
+
+        @Override public IManagedGridNode appcompat$mainNode() { return managedNode; }
     }
 
     public static class RecordingProxy extends AENetworkProxy {
