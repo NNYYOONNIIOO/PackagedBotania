@@ -22,6 +22,7 @@ import net.minecraft.world.IWorldNameable;
 import net.minecraft.world.World;
 import nyonio.packagedbotania.PackagedBotania;
 import nyonio.packagedbotania.client.IModelRegister;
+import nyonio.packagedbotania.tile.TileAE2Base;
 import thelm.packagedauto.tile.TileBase;
 
 public abstract class BlockBase extends Block implements ITileEntityProvider, IModelRegister {
@@ -111,6 +112,9 @@ public abstract class BlockBase extends Block implements ITileEntityProvider, IM
         TileEntity tileentity = worldIn.getTileEntity(pos);
         if(tileentity instanceof TileBase) {
             InventoryHelper.dropInventoryItems(worldIn, pos, ((TileBase)tileentity).getInventory());
+            if(tileentity instanceof TileAE2Base) {
+                ((TileAE2Base)tileentity).dropPendingOutputs();
+            }
             worldIn.updateComparatorOutputLevel(pos, this);
         }
         super.breakBlock(worldIn, pos, state);

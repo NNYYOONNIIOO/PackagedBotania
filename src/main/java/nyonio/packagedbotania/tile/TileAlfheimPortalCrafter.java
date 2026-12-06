@@ -133,7 +133,7 @@ public class TileAlfheimPortalCrafter extends TileAE2Base implements ITickable, 
         if(!recipeOutputs.isEmpty()) {
             inventory.stacks.set(17, recipeOutputs.get(0).copy());
             for(int i = 1; i < recipeOutputs.size(); i++) {
-                ejectItemToNetwork(recipeOutputs.get(i).copy());
+                queueOutput(recipeOutputs.get(i));
             }
         }
         world.playSound(null, pos, ModSounds.manaPoolCraft, SoundCategory.BLOCKS, 1, 1);
@@ -150,6 +150,7 @@ public class TileAlfheimPortalCrafter extends TileAE2Base implements ITickable, 
     }
 
     protected void ejectItems() {
+        ejectPendingOutputs();
         ejectInventorySlot(17);
     }
 
@@ -192,7 +193,7 @@ public class TileAlfheimPortalCrafter extends TileAE2Base implements ITickable, 
 
     @Override
     public boolean isBusy() {
-        return isWorking || !inventory.stacks.get(17).isEmpty();
+        return isWorking || !inventory.stacks.get(17).isEmpty() || hasPendingOutputs();
     }
 
     @Override

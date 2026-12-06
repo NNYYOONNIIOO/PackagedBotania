@@ -131,7 +131,7 @@ public class TileRuneAltarCrafter extends TileAE2Base implements ITickable, IPac
         for(int i = 0; i < 17; i++) {
             ItemStack stack = inventory.stacks.get(i);
             if(!stack.isEmpty() && shouldRetainItem(stack)) {
-                ejectItemToNetwork(stack.copy());
+                queueOutput(stack);
             }
             inventory.stacks.set(i, ItemStack.EMPTY);
         }
@@ -160,6 +160,7 @@ public class TileRuneAltarCrafter extends TileAE2Base implements ITickable, IPac
     }
 
     protected void ejectItems() {
+        ejectPendingOutputs();
         ejectInventorySlot(17);
     }
 
@@ -202,7 +203,7 @@ public class TileRuneAltarCrafter extends TileAE2Base implements ITickable, IPac
 
     @Override
     public boolean isBusy() {
-        return isWorking || !inventory.stacks.get(17).isEmpty();
+        return isWorking || !inventory.stacks.get(17).isEmpty() || hasPendingOutputs();
     }
 
     @Override

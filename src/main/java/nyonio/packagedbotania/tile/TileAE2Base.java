@@ -1,7 +1,10 @@
 package nyonio.packagedbotania.tile;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.ListIterator;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -25,9 +28,12 @@ import appeng.api.util.DimensionalCoord;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 import appeng.me.helpers.MachineSource;
+import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumFacing;
+import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Optional;
 import nyonio.packagedbotania.integration.appliedbotanics.AppliedBotanicsManaIntegration;
@@ -42,11 +48,17 @@ import thelm.packagedauto.tile.TileBase;
 })
 public abstract class TileAE2Base extends TileBase implements IGridHost, IGridProxyable, IActionHost {
 
+    private static final String LEGACY_NODE_TAG = "proxy";
+    private static final String MANAGED_NODE_TAG = "Node";
+    private static final String PENDING_OUTPUTS_TAG = "PendingOutputs";
+
     protected AENetworkProxy gridProxy;
     protected IGridNode compatibilityNode;
     protected IActionSource actionSource;
     protected boolean proxyValidated = false;
     protected boolean proxyReady = false;
+    private NBTTagCompound savedNodeData;
+    private final List<ItemStack> pendingOutputs = new ArrayList<>();
 
     protected abstract ItemStack getStackRepresentation();
 
@@ -63,7 +75,7 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
             if(Loader.isModLoaded("ae2")) {
                 getNetworkNode().updateState();
             } else {
-                getProxy().onReady();
+                onReady();
             }
             proxyReady = true;
             world.notifyNeighborsOfStateChange(pos, getBlockType(), true);
@@ -107,11 +119,50 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         }
     }
 
+    protected void queueOutput(ItemStack stack) {
+        if(!stack.isEmpty()) {
+            pendingOutputs.add(stack.copy());
+        }
+    }
+
+    protected boolean hasPendingOutputs() {
+        return !pendingOutputs.isEmpty();
+    }
+
+    protected void ejectPendingOutputs() {
+        boolean changed = false;
+        for(ListIterator<ItemStack> it = pendingOutputs.listIterator(); it.hasNext();) {
+            ItemStack stack = it.next();
+            int count = stack.getCount();
+            ItemStack remainder = ejectItemToNetwork(stack);
+            if(remainder.getCount() < count) {
+                if(remainder.isEmpty()) {
+                    it.remove();
+                } else {
+                    it.set(remainder);
+                }
+                changed = true;
+            }
+        }
+        if(changed) {
+            markDirty();
+        }
+    }
+
+    public void dropPendingOutputs() {
+        if(world != null && !world.isRemote) {
+            for(ItemStack stack : pendingOutputs) {
+                InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
+            }
+            pendingOutputs.clear();
+        }
+    }
+
     @Optional.Method(modid = "appliedenergistics2")
     @Override
     public AENetworkProxy getProxy() {
         if(this.gridProxy == null) {
-            this.gridProxy = new AENetworkProxy(this, "proxy", getStackRepresentation(), true);
+            this.gridProxy = new AENetworkProxy(this, LEGACY_NODE_TAG, getStackRepresentation(), true);
             this.gridProxy.setValidSides(EnumSet.allOf(EnumFacing.class));
             this.gridProxy.setFlags(GridFlags.REQUIRE_CHANNEL);
             this.actionSource = new MachineSource(this);
@@ -121,7 +172,13 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
 
     @Optional.Method(modid = "appliedenergistics2")
     protected void onReady() {
-        this.getProxy().onReady();
+        AENetworkProxy proxy = getProxy();
+        if(savedNodeData != null && !proxy.isReady()) {
+            NBTTagCompound nodeTag = new NBTTagCompound();
+            nodeTag.setTag(LEGACY_NODE_TAG, savedNodeData.copy());
+            proxy.readFromNBT(nodeTag);
+        }
+        proxy.onReady();
     }
 
     @Optional.Method(modid = "appliedenergistics2")
@@ -234,6 +291,18 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
     @Optional.Method(modid = "appliedenergistics2")
     @Override
     public void onChunkUnload() {
+        if(world != null && !world.isRemote) {
+            // Either node can be destroyed before a later tile save (or a dormant chunk reload).
+            NBTTagCompound nodeTag = new NBTTagCompound();
+            if(Loader.isModLoaded("ae2")) {
+                if(compatibilityNode != null) {
+                    compatibilityNode.saveToNBT(MANAGED_NODE_TAG, nodeTag);
+                }
+            } else if(gridProxy != null) {
+                gridProxy.writeToNBT(nodeTag);
+            }
+            rememberNodeData(nodeTag.getCompoundTag(getNodeTagName()));
+        }
         super.onChunkUnload();
         proxyValidated = false;
         proxyReady = false;
@@ -285,17 +354,50 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         super.readFromNBT(nbt);
         proxyValidated = false;
         proxyReady = false;
-        if(!Loader.isModLoaded("ae2")) {
-            getProxy().readFromNBT(nbt);
+        savedNodeData = null;
+        rememberNodeData(nbt.getCompoundTag(getNodeTagName()));
+        pendingOutputs.clear();
+        NBTTagList outputs = nbt.getTagList(PENDING_OUTPUTS_TAG, Constants.NBT.TAG_COMPOUND);
+        for(int i = 0; i < outputs.tagCount(); i++) {
+            ItemStack stack = new ItemStack(outputs.getCompoundTagAt(i));
+            if(!stack.isEmpty()) {
+                pendingOutputs.add(stack);
+            }
         }
     }
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
         super.writeToNBT(nbt);
-        if(!Loader.isModLoaded("ae2")) {
-            getProxy().writeToNBT(nbt);
+        if(!Loader.isModLoaded("ae2") && gridProxy != null) {
+            gridProxy.writeToNBT(nbt);
+        }
+        String nodeTagName = getNodeTagName();
+        NBTTagCompound liveNodeData = nbt.getCompoundTag(nodeTagName);
+        if(liveNodeData.hasNoTags() && savedNodeData != null) {
+            // AE2 does not write node data before it is ready. Keep the previously saved data.
+            nbt.setTag(nodeTagName, savedNodeData.copy());
+        }
+        if(pendingOutputs.isEmpty()) {
+            nbt.removeTag(PENDING_OUTPUTS_TAG);
+        } else {
+            NBTTagList outputs = new NBTTagList();
+            for(ItemStack stack : pendingOutputs) {
+                outputs.appendTag(stack.writeToNBT(new NBTTagCompound()));
+            }
+            nbt.setTag(PENDING_OUTPUTS_TAG, outputs);
         }
         return nbt;
+    }
+
+    private static String getNodeTagName() {
+        // AppliedCompatibility's TileBase owns and persists the Supergiant managed node.
+        return Loader.isModLoaded("ae2") ? MANAGED_NODE_TAG : LEGACY_NODE_TAG;
+    }
+
+    private void rememberNodeData(NBTTagCompound data) {
+        if(!data.hasNoTags()) {
+            savedNodeData = data.copy();
+        }
     }
 }
