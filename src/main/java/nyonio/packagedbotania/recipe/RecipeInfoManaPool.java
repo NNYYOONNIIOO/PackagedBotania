@@ -190,7 +190,7 @@ public class RecipeInfoManaPool implements IRecipeInfoManaPool {
 
     @Override
     public int hashCode() {
-        return input.hashCode() * 31 + output.hashCode() + manaPoolRecipeType * 997;
+        return RecipeStackIdentity.hashStack(input) * 31 + RecipeStackIdentity.hashStack(output) + manaPoolRecipeType * 997;
     }
 
     public static class PackagePatternManaPool implements IPackagePattern {

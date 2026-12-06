@@ -259,14 +259,14 @@ public class RecipeInfoTerraPlate implements IRecipeInfoTerraPlate {
     public boolean equals(Object obj) {
         if(obj instanceof RecipeInfoTerraPlate) {
             RecipeInfoTerraPlate other = (RecipeInfoTerraPlate)obj;
-            return inputs.equals(other.inputs) && ItemStack.areItemStacksEqual(output, other.output);
+            return RecipeStackIdentity.sameStacks(inputs, other.inputs) && ItemStack.areItemStacksEqual(output, other.output);
         }
         return false;
     }
 
     @Override
     public int hashCode() {
-        return inputs.hashCode() * 31 + output.hashCode();
+        return RecipeStackIdentity.hashStacks(inputs) * 31 + RecipeStackIdentity.hashStack(output);
     }
 
     public static class PackagePatternTerraPlate implements IPackagePattern {

@@ -189,14 +189,14 @@ public class RecipeInfoApothecary implements IRecipeInfoApothecary {
     public boolean equals(Object obj) {
         if(obj instanceof RecipeInfoApothecary) {
             RecipeInfoApothecary other = (RecipeInfoApothecary)obj;
-            return inputs.equals(other.inputs) && ItemStack.areItemStacksEqual(output, other.output);
+            return RecipeStackIdentity.sameStacks(inputs, other.inputs) && ItemStack.areItemStacksEqual(output, other.output);
         }
         return false;
     }
 
     @Override
     public int hashCode() {
-        return inputs.hashCode() * 31 + output.hashCode();
+        return RecipeStackIdentity.hashStacks(inputs) * 31 + RecipeStackIdentity.hashStack(output);
     }
 
     public static class PackagePatternApothecary implements IPackagePattern {

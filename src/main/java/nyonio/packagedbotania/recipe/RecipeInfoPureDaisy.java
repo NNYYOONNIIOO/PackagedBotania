@@ -148,7 +148,7 @@ public class RecipeInfoPureDaisy implements IRecipeInfoPureDaisy {
 
     @Override
     public int hashCode() {
-        return input.hashCode() * 31 + output.hashCode();
+        return RecipeStackIdentity.hashStack(input) * 31 + RecipeStackIdentity.hashStack(output);
     }
 
     protected static List<ItemStack> resolveVariants(Object input) {

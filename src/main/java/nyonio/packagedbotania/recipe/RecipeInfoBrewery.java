@@ -209,7 +209,7 @@ public class RecipeInfoBrewery implements IRecipeInfoBrewery {
     public boolean equals(Object obj) {
         if(obj instanceof RecipeInfoBrewery) {
             RecipeInfoBrewery other = (RecipeInfoBrewery)obj;
-            return inputs.equals(other.inputs) && ItemStack.areItemStacksEqual(output, other.output)
+            return RecipeStackIdentity.sameStacks(inputs, other.inputs) && ItemStack.areItemStacksEqual(output, other.output)
                    && ItemStack.areItemStacksEqual(brewContainer, other.brewContainer)
                    && manaCost == other.manaCost;
         }
@@ -218,7 +218,9 @@ public class RecipeInfoBrewery implements IRecipeInfoBrewery {
 
     @Override
     public int hashCode() {
-        return inputs.hashCode() * 31 + output.hashCode();
+        int hash = RecipeStackIdentity.hashStacks(inputs) * 31 + RecipeStackIdentity.hashStack(output);
+        hash = hash * 31 + RecipeStackIdentity.hashStack(brewContainer);
+        return hash * 31 + manaCost;
     }
 
     public static class PackagePatternBrewery implements IPackagePattern {

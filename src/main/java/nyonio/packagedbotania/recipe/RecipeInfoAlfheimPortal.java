@@ -175,14 +175,14 @@ public class RecipeInfoAlfheimPortal implements IRecipeInfoAlfheimPortal {
     public boolean equals(Object obj) {
         if(obj instanceof RecipeInfoAlfheimPortal) {
             RecipeInfoAlfheimPortal other = (RecipeInfoAlfheimPortal)obj;
-            return inputs.equals(other.inputs) && outputs.equals(other.outputs);
+            return RecipeStackIdentity.sameStacks(inputs, other.inputs) && RecipeStackIdentity.sameStacks(outputs, other.outputs);
         }
         return false;
     }
 
     @Override
     public int hashCode() {
-        return inputs.hashCode() * 31 + outputs.hashCode();
+        return RecipeStackIdentity.hashStacks(inputs) * 31 + RecipeStackIdentity.hashStacks(outputs);
     }
 
     public static class PackagePatternAlfheimPortal implements IPackagePattern {
