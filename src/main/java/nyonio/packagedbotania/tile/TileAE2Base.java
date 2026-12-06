@@ -93,6 +93,20 @@ public abstract class TileAE2Base extends TileBase implements IGridHost, IGridPr
         }
     }
 
+    protected void ejectInventorySlot(int slot) {
+        ItemStack stack = inventory.stacks.get(slot);
+        if(stack.isEmpty()) {
+            return;
+        }
+        int count = stack.getCount();
+        ItemStack remainder = ejectItemToNetwork(stack);
+        if(remainder.getCount() < count) {
+            inventory.stacks.set(slot, remainder);
+            // An output may drain after the craft and its last save, e.g. when ME comes back online.
+            markDirty();
+        }
+    }
+
     @Optional.Method(modid = "appliedenergistics2")
     @Override
     public AENetworkProxy getProxy() {

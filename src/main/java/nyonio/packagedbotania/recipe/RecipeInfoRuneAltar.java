@@ -85,31 +85,34 @@ public class RecipeInfoRuneAltar implements IRecipeInfoRuneAltar {
 
     @Override
     public void generateFromStacks(List<ItemStack> input, List<ItemStack> output, World world) {
+        generateFromStacks(input, BotaniaAPI.runeAltarRecipes);
+    }
+
+    void generateFromStacks(List<ItemStack> input, Iterable<RecipeRuneAltar> recipes) {
         this.inputs.clear();
         this.output = ItemStack.EMPTY;
         this.mana = 0;
         this.recipe = null;
-        
-        int[] slots = RecipeTypeRuneAltar.SLOTS.toIntArray();
+
         List<ItemStack> collectedInputs = new ArrayList<>();
         boolean hasCatalyst = false;
-        
-        for(int i = 0; i < slots.length; i++) {
-            ItemStack stack = input.get(slots[i]);
+        // The dedicated slot comes first. A manually placed catalyst can also be in a material slot.
+        for(int slot : RecipeTypeRuneAltar.SLOTS) {
+            ItemStack stack = input.get(slot);
             if(stack != null && !stack.isEmpty()) {
-                if(PackagedBotaniaConfig.isRuneAltarCatalyst(stack)) {
+                if(!hasCatalyst && PackagedBotaniaConfig.isRuneAltarCatalyst(stack)) {
                     hasCatalyst = true;
                     continue;
                 }
                 collectedInputs.add(stack.copy());
             }
         }
-        
+
         if(!hasCatalyst || collectedInputs.isEmpty()) {
             return;
         }
-        
-        for(RecipeRuneAltar recipe : BotaniaAPI.runeAltarRecipes) {
+
+        for(RecipeRuneAltar recipe : recipes) {
             if(matchesRecipe(recipe, collectedInputs)) {
                 setRecipe(recipe);
                 this.inputs = collectedInputs;

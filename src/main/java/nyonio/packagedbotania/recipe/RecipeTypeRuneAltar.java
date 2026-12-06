@@ -76,25 +76,31 @@ public class RecipeTypeRuneAltar implements IRecipeType {
     @Optional.Method(modid="jei")
     @Override
     public Int2ObjectMap<ItemStack> getRecipeTransferMap(IRecipeLayout recipeLayout, String category) {
+        return getRecipeTransferMap(recipeLayout.getItemStacks().getGuiIngredients(), BotaniaCEuHelper.showsRuneAltarCatalystsInJEI());
+    }
+
+    @Optional.Method(modid="jei")
+    static Int2ObjectMap<ItemStack> getRecipeTransferMap(Map<Integer, ? extends IGuiIngredient<ItemStack>> ingredients,
+                                                       boolean showsCatalysts) {
         Int2ObjectMap<ItemStack> map = new Int2ObjectOpenHashMap<>();
-        Map<Integer, ? extends IGuiIngredient<ItemStack>> ingredients = recipeLayout.getItemStacks().getGuiIngredients();
         int[] slotArray = SLOTS.toIntArray();
         map.put(slotArray[0], PackagedBotaniaConfig.getRuneAltarJEICatalyst());
+        // Slot 0 is the altar. CEu optionally uses slots 1 and 2 to show the wand and catalysts.
+        int firstMaterialSlot = showsCatalysts ? 3 : 1;
         int index = 1;
-        // Sort by key to ensure ingredients are processed in JEI slot order
         List<Map.Entry<Integer, ? extends IGuiIngredient<ItemStack>>> sortedEntries = new ArrayList<>(ingredients.entrySet());
         sortedEntries.sort(Comparator.comparingInt(Map.Entry::getKey));
         for(Map.Entry<Integer, ? extends IGuiIngredient<ItemStack>> entry : sortedEntries) {
             IGuiIngredient<ItemStack> ingredient = entry.getValue();
-            if(ingredient.isInput() && index < 17) {
-                ItemStack displayed = ingredient.getDisplayedIngredient();
-                if(displayed != null && !displayed.isEmpty()) {
-                    if(displayed.getItem() == net.minecraft.item.Item.getItemFromBlock(ModBlocks.runeAltar)) {
-                        continue;
-                    }
-                    map.put(slotArray[index], displayed.copy());
+            if(entry.getKey() < firstMaterialSlot || !ingredient.isInput()) {
+                continue;
+            }
+            ItemStack displayed = ingredient.getDisplayedIngredient();
+            if(displayed != null && !displayed.isEmpty()) {
+                map.put(slotArray[index++], displayed.copy());
+                if(index == slotArray.length) {
+                    break;
                 }
-                index++;
             }
         }
         return map;

@@ -145,11 +145,7 @@ public class TileManaPoolCrafter extends TileAE2Base implements ITickable, IPack
     }
 
     protected void ejectItems() {
-        ItemStack stack = inventory.stacks.get(1);
-        if(!stack.isEmpty()) {
-            ItemStack rem = ejectItemToNetwork(stack);
-            inventory.stacks.set(1, rem);
-        }
+        ejectInventorySlot(1);
     }
 
     protected void chargeEnergy() {

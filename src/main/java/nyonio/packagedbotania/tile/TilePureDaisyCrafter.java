@@ -100,6 +100,8 @@ public class TilePureDaisyCrafter extends TileAE2Base implements ITickable, IPac
                 remainingTicks--;
                 if(remainingTicks <= 0) {
                     finishProcess();
+                } else {
+                    markDirty();
                 }
             }
         }
@@ -167,10 +169,7 @@ public class TilePureDaisyCrafter extends TileAE2Base implements ITickable, IPac
             return;
         }
         for(int i = 0; i < PARALLELISM; i++) {
-            ItemStack stack = inventory.stacks.get(i);
-            if(!stack.isEmpty()) {
-                inventory.stacks.set(i, ejectItemToNetwork(stack));
-            }
+            ejectInventorySlot(i);
         }
     }
 

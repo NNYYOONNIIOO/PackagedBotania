@@ -5,10 +5,10 @@ import java.lang.reflect.Method;
 import java.util.Set;
 
 import net.minecraft.item.ItemStack;
-import net.minecraftforge.fml.common.Loader;
 
 public class BotaniaCEuHelper {
 
+    private static final String CONFIG_HANDLER = "vazkii.botania.common.core.handler.ConfigHandler";
     private static Boolean loaded = null;
     private static Field retainedItemsSetField;
     private static Method stringifyStackMethod;
@@ -16,7 +16,7 @@ public class BotaniaCEuHelper {
     public static boolean isLoaded() {
         if(loaded == null) {
             try {
-                Class<?> configHandlerClass = Class.forName("vazkii.botania.common.core.handler.ConfigHandler");
+                Class<?> configHandlerClass = Class.forName(CONFIG_HANDLER);
                 retainedItemsSetField = configHandlerClass.getField("runicAltarRetainedItemsSet");
                 Class<?> inventoryHelperClass = Class.forName("vazkii.botania.common.core.helper.InventoryHelper");
                 stringifyStackMethod = inventoryHelperClass.getMethod("stringifyStack", ItemStack.class);
@@ -38,6 +38,31 @@ public class BotaniaCEuHelper {
             return retainedSet.contains(itemString);
         } catch(Exception e) {
             return false;
+        }
+    }
+
+    static boolean showsRuneAltarCatalystsInJEI() {
+        Field field = JEICatalystConfig.ADD_CATALYSTS;
+        if(field == null) {
+            return false;
+        }
+        try {
+            return field.getBoolean(null);
+        } catch(IllegalAccessException e) {
+            return false;
+        }
+    }
+
+    private static class JEICatalystConfig {
+        private static final Field ADD_CATALYSTS = findField();
+
+        private static Field findField() {
+            try {
+                return Class.forName(CONFIG_HANDLER).getField("addCatalystsToJEI");
+            } catch(ClassNotFoundException | NoSuchFieldException e) {
+                // Original Botania has no catalyst display option.
+                return null;
+            }
         }
     }
 }

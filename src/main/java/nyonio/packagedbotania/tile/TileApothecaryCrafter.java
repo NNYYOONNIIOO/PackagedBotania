@@ -149,11 +149,7 @@ public class TileApothecaryCrafter extends TileAE2Base implements ITickable, IPa
     }
 
     protected void ejectItems() {
-        ItemStack stack = inventory.stacks.get(17);
-        if(!stack.isEmpty()) {
-            ItemStack rem = ejectItemToNetwork(stack);
-            inventory.stacks.set(17, rem);
-        }
+        ejectInventorySlot(17);
     }
 
     protected void chargeEnergy() {
